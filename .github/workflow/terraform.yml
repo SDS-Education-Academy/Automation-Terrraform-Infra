@@ -1,0 +1,121 @@
+name: "Terraform DevSecOps Pipeline (Plan Only)"
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  # ==========================================
+  # PARALLEL SECURITY SCANNING & LINTING JOBS
+  # ==========================================
+
+  scan-tfsec:
+    name: "Scan - tfsec"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aquasecurity/tfsec-action@v1.0.3
+
+  scan-checkov:
+    name: "Scan - Checkov"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bridgecrewio/checkov-action@master
+        with:
+          framework: terraform
+          soft_fail: true
+
+  scan-trivy:
+    name: "Scan - Trivy (misconfig)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'config'
+          hide-shortcut-text: 'true'
+
+  scan-terrascan:
+    name: "Scan - Terrascan"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: tenable/terrascan-action@v1
+        with:
+          iac_type: 'terraform'
+          iac_version: 'v14'
+          policy_type: 'azure'
+          only_warn: true
+
+  lint-tflint:
+    name: "Lint - TFLint"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+      - run: tflint --init
+      - run: tflint
+
+  secret-scan-gitleaks:
+    name: "Secret Scan - Gitleaks"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+
+  secret-scan-trufflehog:
+    name: "Secret Scan - TruffleHog"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: trufflesecurity/trufflehog-enterprise-active-engine@v3
+        continue-on-error: true
+
+  # ==========================================
+  # FINAL STAGE: TERRAFORM VALIDATE & PLAN
+  # ==========================================
+
+  terraform-plan:
+    name: "Terraform Plan"
+    runs-on: ubuntu-latest
+    needs: 
+      - scan-tfsec
+      - scan-checkov
+      - scan-trivy
+      - scan-terrascan
+      - lint-tflint
+      - secret-scan-gitleaks
+      - secret-scan-trufflehog
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.7.0
+
+      - name: Terraform Init (Local / Offline mode)
+        run: terraform init -backend=false
+
+      - name: Terraform Format Check
+        run: terraform fmt -check
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Dry Run Notice
+        run: |
+          echo "================================================="
+          echo "CI Execution limited to Code Scans & Validation."
+          echo "Terraform Apply is disabled to prevent cloud costs."
+          echo "================================================="

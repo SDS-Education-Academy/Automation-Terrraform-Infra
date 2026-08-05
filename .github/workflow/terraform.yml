@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   # ==========================================
-  # PARALLEL SECURITY SCANNING & LINTING JOBS
+  # PARALLEL SECURITY SCANNING & LINTING JOBS.
   # ==========================================
 
   scan-tfsec:
@@ -82,7 +82,7 @@ jobs:
         continue-on-error: true
 
   # ==========================================
-  # FINAL STAGE: TERRAFORM VALIDATE & PLAN
+  # FINAL STAGE: TERRAFORM VALIDATE & PLAN.
   # ==========================================
 
   terraform-plan:
